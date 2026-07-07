@@ -1094,7 +1094,7 @@ def test_deferred_backlog_flows_are_contract_first() -> None:
         "research/competitor-watch", "ops/cost-anomaly", "ops/rollback", "ops/infrastructure-drift",
         "ops/backup-restore-drill", "ops/scheduler-health", "product/kpi-diagnostics", "product/churn-risk-review",
         "product/customer-success-brief", "product/experiment-readout", "product/pricing-or-packaging-analysis",
-        "product/release-positioning", "docs/public-announcement",
+        "product/release-positioning", "product/website-seo-agent-readiness-audit", "docs/public-announcement",
     ]
     for rel in deferred:
         document = load_yaml(Path(f"flows/{rel}/flow.yaml"))

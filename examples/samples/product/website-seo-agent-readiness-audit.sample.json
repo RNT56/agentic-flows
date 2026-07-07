@@ -1,0 +1,32 @@
+{
+  "sample_version": "agentic-flows.sample/v1",
+  "flow": {
+    "id": "product.website-seo-agent-readiness-audit",
+    "version": "0.1.0",
+    "source": "flows/product/website-seo-agent-readiness-audit/flow.yaml"
+  },
+  "inputs": {
+    "site_url": "https://example.com",
+    "approval_policy": "Require explicit owner approval for indexing, canonical strategy, auth, payment, crawler policy, AI policy, mutating MCP behavior, prices, local business data, private URLs, and source changes without clear validation commands.",
+    "website_repo": "file:///workspace/example-website",
+    "previous_report": "artifact://previous-seo-polish-report",
+    "field_data_source": "crux"
+  },
+  "expected_outputs": {
+    "audit_report": "The human-readable audit summary with score, high-priority findings, evidence caveats, and residual risk.",
+    "readiness_score": {
+      "seo": 82,
+      "agent_readiness": 67,
+      "source": "score.json"
+    },
+    "remediation_plan": {
+      "source": "remediation-plan.json",
+      "phases": ["safe_auto_fix", "manual_strategy", "approval_required"]
+    },
+    "approval_decisions": {
+      "status": "pending",
+      "source": "remaining-user-decisions.md"
+    }
+  },
+  "notes": "Contract-first: a completed run needs a runtime wired to the public web, SEO polish CLI, and accountable approval surface."
+}

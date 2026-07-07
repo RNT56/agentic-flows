@@ -1,0 +1,368 @@
+spec_version: agentic-flows/v1.1
+id: product.website-seo-agent-readiness-audit
+version: 0.1.0
+title: Website SEO and agent-readiness audit
+summary: Run an evidence-backed SEO and agent-readiness audit for a live website, producing validated findings, scores, benchmarks,
+  and approval-gated remediation guidance.
+stability: experimental
+owners:
+  - RNT56
+tags:
+  - product
+  - seo
+  - website
+  - agent-readiness
+entrypoint: intake
+runtime:
+  supported_cores:
+    - thinclaw
+    - nilcore
+    - crustcore
+  required_capabilities:
+    - command.run
+    - public-web.read
+    - evidence.capture
+    - human.review
+  adapter_hints:
+    default_cli: pnpm dlx @seo-polish/cli seo-polish
+    implementation: RNT56/SEO-workflow
+    optional_capabilities:
+      - repo.checkout
+      - headless-browser
+      - crux.read
+      - search-console.read
+      - rum.file.read
+      - patch.apply
+contracts:
+  inputs:
+    - id: site_url
+      type: uri
+      required: true
+      description: The live public website URL to crawl, render, score, and benchmark.
+    - id: approval_policy
+      type: markdown
+      required: true
+      description: Owner policy for changes that require explicit approval before remediation.
+    - id: website_repo
+      type: uri
+      required: false
+      description: Optional website source repository or checkout used only for source candidates and safe implementation.
+    - id: previous_report
+      type: uri
+      required: false
+      description: Optional prior SEO polish report bundle for baseline comparison.
+    - id: field_data_source
+      type: text
+      required: false
+      description: Optional field-data mode or owner-auth source, such as crux, gsc, or rum.
+  outputs:
+    - id: audit_report
+      type: markdown
+      required: true
+      description: Human-readable audit summary with score, findings, evidence caveats, and residual risk.
+    - id: readiness_score
+      type: json
+      required: true
+      description: SEO and agent-readiness scoring output from the report bundle.
+    - id: remediation_plan
+      type: json
+      required: true
+      description: Ordered remediation plan with impact, confidence, source candidates, and validation commands.
+    - id: approval_decisions
+      type: json
+      required: true
+      description: Approval-required findings and the reviewer decision state for sensitive remediation.
+  artifacts:
+    - audit-scope
+    - audit-plan
+    - scan-report-bundle
+    - findings-json
+    - evidence-jsonl
+    - score-json
+    - validation-json
+    - quality-gate-json
+    - report-lint-log
+    - benchmark-json
+    - benchmark-md
+    - remediation-plan-json
+    - agent-execution-plan-md
+    - patch-diff
+    - remediation-risk-record
+    - approval-decision
+    - audit-closeout
+parameters:
+  - id: seo_polish_command
+    type: text
+    required: true
+    default: pnpm dlx @seo-polish/cli seo-polish
+    description: Command prefix for the SEO polish CLI. Override with a local repo command when needed.
+  - id: report_dir
+    type: text
+    required: true
+    default: ./seo-polish-report
+    description: Directory where the SEO polish report bundle is written and read.
+  - id: scan_options
+    type: text
+    required: false
+    default: --browser-evidence --performance-runs 3
+    description: Extra scan flags such as browser evidence, field-data, budgets, baseline, or suppressions.
+  - id: repo_argument
+    type: text
+    required: false
+    default: ''
+    description: Optional repo argument, for example "--repo ../website"; keep empty for URL-only audits.
+  - id: report_lint_options
+    type: text
+    required: false
+    default: --strict
+    description: Extra options for report linting.
+  - id: benchmark_options
+    type: text
+    required: false
+    default: ''
+    description: Extra options for agent-experience benchmarking.
+  - id: plan_options
+    type: text
+    required: false
+    default: ''
+    description: Extra options for remediation plan handoff generation.
+nodes:
+  - id: intake
+    type: intake
+    title: Intake website audit scope
+    description: Capture the live website URL, optional source repo, baseline report, field data, and approval policy.
+    inputs_schema:
+      - id: site_url
+        type: uri
+        required: true
+        description: The live public website URL to audit.
+      - id: approval_policy
+        type: markdown
+        required: true
+        description: Sensitive remediation policy for approval decisions.
+    produces:
+      - audit-scope
+  - id: plan
+    type: plan
+    title: Plan evidence collection
+    description: Plan the SEO polish scan, report lint, benchmark, and remediation handoff without treating source access
+      as a replacement for live evidence.
+    instructions: 'Build a plan that audits the live URL first, records which optional evidence sources are available, and
+      preserves
+
+      the source repository as an implementation surface only. Include the configured report directory, field-data mode,
+
+      baseline report, browser evidence, and any source repo argument. Call out missing source or owner-auth evidence as
+
+      a limitation, not a failure of the URL-only audit.
+
+      '
+    requires:
+      - audit-scope
+    produces:
+      - audit-plan
+  - id: scan
+    type: tool
+    title: Run SEO polish scan
+    description: Crawl and analyze the live site, optionally attaching source candidates and browser or field evidence.
+    command: ${param.seo_polish_command} scan ${input.site_url} --output ${param.report_dir} ${param.scan_options} ${param.repo_argument}
+    tool: seo-polish-cli
+    timeout_seconds: 1800
+    requires:
+      - audit-plan
+    produces:
+      - scan-report-bundle
+      - findings-json
+      - evidence-jsonl
+      - score-json
+      - quality-gate-json
+      - remediation-plan-json
+      - patch-diff
+    on_failure:
+      action: abort
+  - id: lint
+    type: tool
+    title: Lint report contract
+    description: Validate the generated SEO polish report bundle under strict report contract rules.
+    command: ${param.seo_polish_command} report lint ${param.report_dir} ${param.report_lint_options}
+    tool: seo-polish-cli
+    timeout_seconds: 600
+    requires:
+      - scan-report-bundle
+      - findings-json
+      - evidence-jsonl
+    produces:
+      - report-lint-log
+      - validation-json
+    on_failure:
+      action: abort
+  - id: benchmark
+    type: tool
+    title: Build agent benchmark
+    description: Generate the agent-experience benchmark from the validated report bundle.
+    command: ${param.seo_polish_command} benchmark --report ${param.report_dir} ${param.benchmark_options}
+    tool: seo-polish-cli
+    timeout_seconds: 600
+    requires:
+      - validation-json
+    produces:
+      - benchmark-json
+      - benchmark-md
+    on_failure:
+      action: abort
+  - id: handoff
+    type: tool
+    title: Build remediation handoff
+    description: Build the final agent execution plan and remediation handoff from the report bundle.
+    command: ${param.seo_polish_command} plan build --report ${param.report_dir} ${param.plan_options}
+    tool: seo-polish-cli
+    timeout_seconds: 600
+    requires:
+      - benchmark-json
+      - remediation-plan-json
+    produces:
+      - agent-execution-plan-md
+    on_failure:
+      action: abort
+  - id: risk
+    type: agent_task
+    title: Classify remediation risk
+    description: Classify proposed changes by source confidence, impact, automation readiness, and approval requirements.
+    instructions: 'Read findings.json, remediation-plan.json, actionability data, agent-execution-plan.md, and patch.diff
+      from the
+
+      report bundle. Classify each action as safe_auto_fix, manual_strategy, or approval_required. Fail closed for any
+
+      uncertainty around indexing, canonical strategy, auth, payment, crawler policy, MCP mutation, prices, local
+
+      business data, private URLs, or owner-auth field data. Do not treat patch.diff as permission to mutate source.
+
+      '
+    agent: seo-remediation-risk-worker
+    requires:
+      - findings-json
+      - remediation-plan-json
+      - agent-execution-plan-md
+      - patch-diff
+    produces:
+      - remediation-risk-record
+  - id: approve
+    type: approval
+    title: Approve sensitive remediation
+    description: Require an accountable reviewer decision before any sensitive or source-mutating remediation is applied.
+    instructions: 'Ask an accountable reviewer to approve, reject, or defer every approval_required item. Approval is mandatory
+      for
+
+      indexing/noindex, canonical strategy when ambiguous, auth, payment, crawler policy, AI policy, mutating MCP
+
+      behavior, product prices, local business data, private URL exposure, and any source change without clear source
+
+      candidates and validation commands.
+
+      '
+    requires:
+      - remediation-risk-record
+    produces:
+      - approval-decision
+  - id: final
+    type: finalizer
+    title: Close out website audit
+    description: Return the audit report, score, remediation plan, and approval-decision record.
+    instructions: 'Assemble a closeout that links the report bundle files, summarizes score and high-risk findings, states
+      which
+
+      evidence was unavailable, and records remaining approval decisions. Do not claim fixes were applied unless a
+
+      downstream source-repo remediation flow produced verification evidence.
+
+      '
+    requires:
+      - validation-json
+      - quality-gate-json
+      - benchmark-json
+      - agent-execution-plan-md
+      - approval-decision
+    produces:
+      - audit_report
+      - readiness_score
+      - remediation_plan
+      - approval_decisions
+      - audit-closeout
+edges:
+  - from: intake
+    to: plan
+  - from: plan
+    to: scan
+  - from: scan
+    to: lint
+  - from: lint
+    to: benchmark
+  - from: benchmark
+    to: handoff
+  - from: handoff
+    to: risk
+  - from: risk
+    to: approve
+  - from: approve
+    to: final
+quality_gates:
+  - id: live-crawl-evidence-captured
+    title: Live crawl evidence captured
+    type: artifact
+    required: true
+    evidence: The report bundle includes findings, raw evidence records, score, and the final quality gate from a live website
+      scan.
+    evidence_refs:
+      - findings-json
+      - evidence-jsonl
+      - score-json
+      - quality-gate-json
+    evidence_class: external-production
+  - id: report-contract-valid
+    title: Report contract validates
+    type: command
+    required: true
+    command: '{{param.seo_polish_command}} report lint {{param.report_dir}} {{param.report_lint_options}}'
+    evidence: Strict report lint output and validation.json confirm the generated bundle satisfies the SEO polish contract.
+    evidence_refs:
+      - report-lint-log
+      - validation-json
+    evidence_class: external-production
+  - id: benchmark-and-handoff-built
+    title: Benchmark and handoff built
+    type: artifact
+    required: true
+    evidence: The agent-experience benchmark and agent execution plan were generated from the validated report.
+    evidence_refs:
+      - benchmark-json
+      - agent-execution-plan-md
+    evidence_class: deterministic
+  - id: sensitive-remediation-approved
+    title: Sensitive remediation approved
+    type: judgment
+    required: true
+    evidence: Approval-required changes are explicitly approved, rejected, or deferred by an accountable reviewer.
+    evidence_refs:
+      - remediation-risk-record
+      - approval-decision
+    evidence_class: judgment
+    criteria:
+      - Indexing and canonical decisions fail closed when ambiguous
+      - Auth, payment, crawler policy, AI policy, and mutating MCP behavior require approval
+      - Product prices and local business data require approval
+      - Source changes require source candidates and validation commands
+      - URL-only audits do not claim source fixes were applied
+observability:
+  events:
+    - flow.started
+    - node.completed
+    - gate.completed
+    - approval.requested
+    - approval.completed
+    - flow.completed
+  metrics:
+    - duration.seconds
+    - pages.crawled
+    - findings.count
+    - seo.score
+    - agent_readiness.score
